@@ -45,6 +45,28 @@ async def generate_ai_avatar(
     if not source or len(source) > 10 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="Photo must be between 1 byte and 10 MB.")
     try:
+        import cv2
+        import numpy as np
+
+        decoded = cv2.imdecode(np.frombuffer(source, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if decoded is None:
+            raise ValueError("The uploaded file is not a readable image.")
+        gray = cv2.cvtColor(decoded, cv2.COLOR_BGR2GRAY)
+        detector = cv2.CascadeClassifier(
+            cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        )
+        faces = detector.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(48, 48))
+        if len(faces) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="No face found in the profile photo. Upload a clear photo with your face visible.",
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Could not validate AI avatar source photo")
+        raise HTTPException(status_code=400, detail="The uploaded photo could not be validated.") from exc
+    try:
         result = await request.app.state.openai_client.images.edit(
             model=settings.openai_image_model,
             image=(image.filename or "profile.jpg", source, content_type),
