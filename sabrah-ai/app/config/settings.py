@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     openai_stt_model: str = Field(default="whisper-1", alias="OPENAI_STT_MODEL")
     openai_stt_language: str = Field(default="en", alias="OPENAI_STT_LANGUAGE")
     openai_tts_model: str = Field(default="gpt-4o-mini-tts", alias="OPENAI_TTS_MODEL")
+    openai_image_model: str = Field(default="gpt-image-2.6-flare", alias="OPENAI_IMAGE_MODEL")
+    ai_avatar_service_token: str = Field(default="", alias="AI_AVATAR_SERVICE_TOKEN")
 
     elevenlabs_api_key: str = Field(default="", alias="ELEVENLABS_API_KEY")
     elevenlabs_voice_id: str = Field(default="", alias="ELEVENLABS_VOICE_ID")

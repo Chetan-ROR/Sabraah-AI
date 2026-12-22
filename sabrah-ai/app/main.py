@@ -69,6 +69,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
 
     app.state.settings = settings
+    app.state.openai_client = openai_client
     app.state.session_store = session_store
     app.state.travel_client = travel_client
     app.state.agent_store = agent_store

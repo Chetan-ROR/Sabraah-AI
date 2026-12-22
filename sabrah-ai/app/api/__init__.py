@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, Header, HTTPException, Request, UploadFile, status
 
 from app.agents import ConversationAgent
 from app.models import (
@@ -25,6 +25,48 @@ from app.services.session_store import SessionStore, append_message
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1")
+
+
+@router.post("/internal/ai-avatar/generate")
+async def generate_ai_avatar(
+    request: Request,
+    image: UploadFile = File(...),
+    authorization: Optional[str] = Header(default=None),
+) -> dict:
+    """Internal image transformation endpoint; accepts only backend service token."""
+    settings = request.app.state.settings
+    expected = (settings.ai_avatar_service_token or "").strip()
+    if not expected or authorization != f"Bearer {expected}":
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    content_type = (image.content_type or "").lower()
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise HTTPException(status_code=400, detail="Upload a JPEG, PNG, or WebP photo.")
+    source = await image.read(10 * 1024 * 1024 + 1)
+    if not source or len(source) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Photo must be between 1 byte and 10 MB.")
+    try:
+        result = await request.app.state.openai_client.images.edit(
+            model=settings.openai_image_model,
+            image=(image.filename or "profile.jpg", source, content_type),
+            prompt=(
+                "Transform this person's photo into a clearly illustrated 2D cartoon doodle avatar. "
+                "Keep the person's recognizable face, hairstyle, skin tone, and expression, but "
+                "redraw them with clean hand-drawn outlines, simplified friendly facial features, "
+                "smooth flat color fills, and a polished sticker-like illustration style. "
+                "Make it unmistakably a cartoon drawing, not a photograph and not a photorealistic edit. "
+                "Use a plain light background, centered head and shoulders, no text, safe for all ages."
+            ),
+            size="1024x1024",
+        )
+        encoded = result.data[0].b64_json
+        if not encoded:
+            raise ValueError("Image provider returned no image data")
+        import base64
+
+        return {"content_type": "image/png", "image_base64": encoded}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("AI avatar image generation failed")
+        raise HTTPException(status_code=502, detail="AI avatar generation failed.") from exc
 
 
 def get_agent(request: Request) -> ConversationAgent:
